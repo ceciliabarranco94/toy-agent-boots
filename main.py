@@ -4,6 +4,8 @@ from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 from prompts import system_prompt
+from call_function import call_function, available_functions
+
 
 load_dotenv()
 api_key = os.environ.get("GEMINI_API_KEY")
@@ -28,28 +30,53 @@ parser.add_argument("--verbose", action="store_true", help="Enable verbose outpu
 
 args = parser.parse_args()
 
+
 messages: list[types.Content] = [
     types.Content(role="user", parts=[types.Part(text=args.user_prompt)])
 ]
 
-
+"""
 messages = [
-    {"role": "system", "content": system_prompt},
-    {"role": "user", "content": args.user_prompt},
+    types.Content(role="user", parts=[types.Part(text="Hello!")])
 ]
+"""
 
 response = client.models.generate_content(
     model='gemini-2.5-flash', 
-    contents=messages
+    contents=messages,
+    config=types.GenerateContentConfig(
+        system_instruction=system_prompt,
+        tools=[available_functions],
+    ),
 )
 
 if not response.usage_metadata:
     raise RuntimeError("Something went wrong - metadata is missing")
 
-print(f"Response: \n{response.text}")
+#print(f"Response: \n{response.text}")
 
 if args.verbose:
     # print the extra stuff
     print(f"User prompt: {args.user_prompt}")
     print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
     print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
+
+
+found_function_call = False
+for part in response.candidates[0].content.parts:
+    if part.function_call is not None:
+        found_function_call = True
+        #print(part.function_call)
+        #print(f"Calling function: {part.function_call.name}({part.function_call.args})")
+
+        result_message = call_function(part.function_call, args.verbose)
+
+        if not result_message["content"]:
+            raise Exception("No content")
+    
+        if args.verbose is True: 
+            print(f"-> {result_message['content']}")
+
+
+if not found_function_call:
+    print(response.text)
