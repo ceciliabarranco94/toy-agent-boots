@@ -1,7 +1,6 @@
 # calculator/main.py
 
 import sys
-import system_prompt
 from pkg.calculator import Calculator
 from pkg.render import format_json_output
 
